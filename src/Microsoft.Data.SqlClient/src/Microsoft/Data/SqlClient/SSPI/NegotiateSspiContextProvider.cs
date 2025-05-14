@@ -2,6 +2,7 @@
 
 using System;
 using System.Buffers;
+using System.Net;
 using System.Net.Security;
 
 #nullable enable
@@ -16,7 +17,7 @@ namespace Microsoft.Data.SqlClient
         {
             NegotiateAuthenticationStatusCode statusCode = NegotiateAuthenticationStatusCode.UnknownCredentials;
 
-            _negotiateAuth ??= new(new NegotiateAuthenticationClientOptions { Package = "Negotiate", TargetName = authParams.Resource });
+            _negotiateAuth ??= new(CreateOptions(authParams));
             var sendBuff = _negotiateAuth.GetOutgoingBlob(incomingBlob, out statusCode)!;
 
             // Log session id, status code and the actual SPN used in the negotiation
@@ -30,6 +31,18 @@ namespace Microsoft.Data.SqlClient
             }
 
             return false;
+        }
+
+        private NegotiateAuthenticationClientOptions CreateOptions(SspiAuthenticationParameters authParams)
+        {
+            var parts = authParams.UserId?.Split('\\');
+            if (parts?.Length == 2 && !string.IsNullOrEmpty(authParams.Password))
+            {
+                var credential = new NetworkCredential(userName: parts[1], password: authParams.Password, domain: parts[0]);
+                return new NegotiateAuthenticationClientOptions { Package = "NTLM", Credential = credential, TargetName = authParams.Resource };
+            }
+
+            return new NegotiateAuthenticationClientOptions { Package = "Negotiate", TargetName = authParams.Resource };
         }
     }
 }
